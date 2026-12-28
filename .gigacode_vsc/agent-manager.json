@@ -1,0 +1,25 @@
+{
+  "worktrees": {
+    "wt-1794157061086-1": {
+      "branch": "adjoining-zinc",
+      "path": "g:\\MISIS\\1\\CV\\TrackNetV3\\.gigacode_vsc\\worktrees\\adjoining-zinc",
+      "parentBranch": "master",
+      "createdAt": "2026-11-08T16:57:41.086Z",
+      "remote": "origin"
+    }
+  },
+  "sessions": {
+    "ses_e43e7dabdffe3YFi4TWnb6kDtr": {
+      "worktreeId": "wt-1794157061086-1",
+      "createdAt": "2026-11-08T16:57:41.456Z"
+    }
+  },
+  "tabOrder": {
+    "local": [
+      "pending:1"
+    ]
+  },
+  "worktreeOrder": [
+    "wt-1794157061086-1"
+  ]
+}
