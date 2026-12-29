@@ -3,8 +3,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from .config import ORDER, make_config
-from . import methods, metrics, selection
 from .scales import FEATURE_GROUPS
+from . import methods, metrics, selection, rejection
 
 SUBDIRS = ("features", "forests", "results", "calibration")
 
@@ -150,6 +150,7 @@ def analyze(cfg, frames, presets=None, schemes=("lomo",)):
     corr_acc, rc_acc = [], {}
     for scheme in schemes:
         cfg.eval.scheme = scheme
+        rej_folds = []
         for fi, (fold, fit_i, cal_i, tst_i) in enumerate(iter_folds(ref, cfg)):
             seed = cfg.eval.seed + 1000 * fi
             fit, cal, tst = (ref.iloc[ix].reset_index(drop=True) for ix in (fit_i, cal_i, tst_i))
@@ -186,6 +187,16 @@ def analyze(cfg, frames, presets=None, schemes=("lomo",)):
                             rank_rows.append(dict(scheme=scheme, preset=p, forest=vname, fold=fold,
                                                   rc_auc=auc, oracle95=metrics.oracle_area(reg, t2)))
                             rc_acc.setdefault((scheme, p, vname), []).append((frac, risk))
+                        if p == ref_p and vname == "full" and np.isclose(a, cfg.eval.rc_alpha):
+                            reg_c, _ = methods.build_regions(pcfg, f2, c2, c2, alpha=a, seed=seed, cols=cols)
+                            rej_folds.append(dict(
+                                fold=fold,
+                                cal_scores=rejection.scores_of(reg_c, c2, "sigma"),
+                                cal_errs=rejection.errors_of(reg_c, c2),
+                                test_scores=rejection.scores_of(reg, t2, "sigma"),
+                                test_errs=rejection.errors_of(reg, t2),
+                                test_covers=reg.covers(t2[["gt_x", "gt_y"]].to_numpy(float))))
+        _save_rejection(out / "rejection" / scheme, rej_folds, cfg.eval.tol_px)
     res, rank = pd.DataFrame(rows), pd.DataFrame(rank_rows)
     agg = (res.groupby(["scheme", "preset", "forest", "alpha"])
            .agg(coverage=("coverage", "mean"), coverage_std=("coverage", "std"),
@@ -331,6 +342,38 @@ def _save_calibration(out, ref, cfg):
     print(f"[калибровка пика] ECE={rel['ece']:.4f} MCE={rel['mce']:.4f} "
           f"rho(peak, err)={rel['rho_peak_err']:.3f}")
     return rel
+
+def table_rejection(mc, label):
+    rows = []
+    for _, x in mc.iterrows():
+        rows.append({
+            label: _fmt(x.target, 2) if np.isfinite(x.target) else "без отбраковки",
+            "Порог, пкс": _fmt(x.threshold, 2),
+            "Принято": _fmt(x.retention, 3),
+            "Точность": _fmt(x.accuracy, 3),
+            "Точность (ниж. гр.)": _fmt(x.acc_lo, 3),
+            "Отсев промахов": _fmt(x.error_recall, 3),
+            "Точность отсева": _fmt(x.reject_precision, 3),
+            "Мед. ошибка, пкс": _fmt(x.err_med, 2)})
+    return pd.DataFrame(rows).set_index(label)
+
+
+def _save_rejection(d, folds, tau):
+    if not folds:
+        return
+    d = Path(d); d.mkdir(parents=True, exist_ok=True)
+    specs = [("grid", "Порог $\\hat\\sigma$, пкс", dict(thresholds=[1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, np.inf])),
+             ("acc", "Целевая точность", dict(mode="accuracy", targets=[0.95, 0.98, 0.99])),
+             ("keep", "Целевая доля принятых", dict(mode="retention", targets=[0.9, 0.8, 0.7, 0.5]))]
+    for tag, label, kw in specs:
+        pf = rejection.evaluate(folds, tau=tau, **kw)
+        mc = rejection.macro(pf)
+        pf.to_csv(d / f"{tag}_per_fold.csv", index=False)
+        mc.to_csv(d / f"{tag}_macro.csv", index=False)
+        t = table_rejection(mc, label)
+        t.to_csv(d / f"table_{tag}.csv")
+        _tex(t, d / f"table_{tag}.tex")
+    print(f"[отбраковка] {len(folds)} фолдов -> {d}")
 
 
 def _report(out, agg, rk, forests, sels, delta, rel, scheme):
