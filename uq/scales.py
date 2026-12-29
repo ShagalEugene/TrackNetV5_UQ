@@ -95,14 +95,15 @@ class ScaleModel:
         return dict(zip(self.cols, map(float, self.model.feature_importances_)))
 
 
-def build_scale(cfg, columns, seed=0, quantile=0.9):
+def build_scale(cfg, columns, seed=0, quantile=None):
     if cfg.kind == "const":
         return ConstScale(cfg.const)
     if cfg.kind not in ("mean", "quantile"):
         raise ValueError(f"неизвестный режим масштаба {cfg.kind!r}")
+    q = float(cfg.quantile if quantile is None else quantile)
     return ScaleModel(columns, cfg, seed=seed,
                       mode="quantile" if cfg.kind == "quantile" else "mean",
-                      quantile=quantile)
+                      quantile=q)
 
 
 def fit_shape_weights(shapes, centers, gt, scales, l2=0.0, x0=(1/3, 1/3, 1/3)):

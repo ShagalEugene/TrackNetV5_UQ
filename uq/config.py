@@ -2,7 +2,7 @@ from __future__ import annotations
 import copy, json
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 GROUPS = ("prob", "curv", "mdd", "delta", "blob", "mimo")
 
@@ -57,7 +57,7 @@ class CalibCfg:
     min_stratum: int = 100
     clip_q: float = 0.99
     gamma: float = 0.005
-    cqr_quantile: float = 0.9
+    cqr_quantile: Optional[float] = None      # None -> 1 - alpha
 
 
 @dataclass

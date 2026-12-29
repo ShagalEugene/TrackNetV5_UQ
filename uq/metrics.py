@@ -44,14 +44,27 @@ def summarize(reg, df):
                 radius_med=float(np.median(reg.radius))), cov, area
 
 
-def rc_curve(reg, df):
+def rc_curve(reg, df, tau=4.0):
     gt = df[["gt_x", "gt_y"]].to_numpy(float)
-    order = np.argsort(reg.base_areas(), kind="mergesort")
+    area = np.asarray(reg.areas(), float)
     errs = np.linalg.norm(gt - reg.center, axis=1)
-    miss = (errs[order] > 4.0).astype(float)
-    frac = np.arange(1, len(miss) + 1) / len(miss)
-    risk = np.cumsum(miss) / np.arange(1, len(miss) + 1)
-    return frac, risk, float(risk.mean())
+    ok = np.isfinite(errs) & ~np.isnan(area)
+    a, miss = area[ok], (errs[ok] > tau).astype(float)
+    m = len(a)
+    if not m:
+        return np.array([]), np.array([]), np.nan
+    o = np.argsort(a, kind="mergesort")
+    a, miss = a[o], miss[o]
+    k = np.arange(1, m + 1)
+    new = np.r_[True, ~np.isclose(a[1:], a[:-1], rtol=1e-12, atol=0.0)]
+    gid = np.cumsum(new) - 1
+    starts = np.flatnonzero(new)
+    sizes = np.bincount(gid)
+    tot = np.bincount(gid, weights=miss)
+    before = np.r_[0.0, np.cumsum(tot)[:-1]]
+    exp_cum = before[gid] + (k - starts[gid]) * (tot / sizes)[gid]
+    risk = exp_cum / k
+    return k / m, risk, float(risk.mean())
 
 
 def oracle_area(reg, df, level=0.95):

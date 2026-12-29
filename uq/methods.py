@@ -83,12 +83,14 @@ def build_regions(cfg, fit, cal, tst, alpha=None, seed=0, cols=None):
     shape_t = shape_of(tst, cfg, w)
 
     if cfg.calib.kind == "cqr":
+        q_level = float(1.0 - alpha if cfg.calib.cqr_quantile is None else cfg.calib.cqr_quantile)
         base_f = mahalanobis(Gf, Cf, shape_f)
         base_c = mahalanobis(Gc, Cc, shape_c)
         qm = ScaleModel(cols, cfg.scale, seed=seed, mode="quantile",
-                        quantile=cfg.calib.cqr_quantile).fit(fit, base_f)
+                        quantile=q_level).fit(fit, base_f)
         hi_c, hi_t = qm.predict(cal), qm.predict(tst)
         delta = cp.cqr_calibration(base_c, hi_c, alpha)
+        info["cqr_quantile"] = q_level
         info["cqr_shift"] = float(delta)
         return Regions(Ct, shape_t, hi_t + delta, info), info
 
